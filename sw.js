@@ -1,5 +1,5 @@
 // Haunted Bistro offline cache. publish.sh bumps CACHE on every release so the browser sees a new worker.
-const CACHE = 'hb-v17-202612071314';
+const CACHE = 'hb-v18-202612080208';
 const FILES = ['./', './index.html', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', e => {

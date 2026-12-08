@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="hb-build" content="v17-202612071314">
+<meta name="hb-build" content="v18-202612080208">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Haunted Bistro</title>
@@ -275,7 +275,60 @@ function p2DungeonAction(){
   if(netable(best)||best.kind==='skelefish'){best.stun=3;SFX.plop();rumble(.15,60);floatText('Pinned! Net it!',best.x,best.y-50,'#c8f27a');say(CP().short==='Zola'?"Got it, darling! NET IT!":"Got one! Net it, chef!",1.5);}
 }
 function rumble(i,ms){const gp=getPad();if(!gp||!gp.vibrationActuator||!gp.vibrationActuator.playEffect)return;try{gp.vibrationActuator.playEffect('dual-rumble',{duration:ms,strongMagnitude:clamp(i*(settings.mild?.5:1),0,1),weakMagnitude:clamp(i*.8,0,1)});}catch(e){}}
-function padHint(h){if(!pad.connected)return h;return h.replace(/\[(SPACE|E)\]/g,'[A]').replace('WASD/Arrows move','Stick move').replace('E/SPACE use','A use').replace(/\bSPACE\b/g,'A').replace(/\bQ\b/g,'Y').replace(/\bF\b/g,'X').replace(/\bSHIFT\b/g,'B').replace('R head home','View head home');}
+function padHint(h){if(!pad.connected)return h;const n=p=>padName(p,'p1');return h.replace(/\[(SPACE|E)\]/g,'['+n('a')+']').replace('WASD/Arrows move','Stick move').replace('E/SPACE use',n('a')+' use').replace(/\bSPACE\b/g,n('a')).replace(/\bQ\b/g,n('y')).replace(/\bF\b/g,n('x')).replace(/\bSHIFT\b/g,n('b')).replace('R head home',n('view')+' head home');}
+
+// ---------- controller button styles (v18) ----------
+// style per pad from gamepad.id; anything unknown (Android handheld pads, generic) uses the Xbox layout
+function padStyleFromId(id){id=String(id||'').toLowerCase();
+  if(/dualsense|dualshock|playstation|054c/.test(id))return 'ps';
+  if(/pro controller|joy-con|joycon|nintendo|057e/.test(id))return 'switch';
+  return 'xbox';}
+function padFor(who){const ps=getPads();if(!ps.length)return null;return who==='p2'?(ps.find(g=>g.index===p2PadIndex())||null):getPad();}
+function padStyle(who){const m=settings.btnStyle||'auto';if(m!=='auto')return m;const gp=padFor(who);return gp?padStyleFromId(gp.id):'xbox';}
+// [label, background, text colour] per position and style. PlayStation face buttons are shapes, not letters.
+const PB_STYLE={
+  a:{xbox:['A','#3fae49','#fff'],ps:['cross','#23232c','#7ab0ff'],switch:['B','#e6e6ec','#26262c']},
+  b:{xbox:['B','#d9443a','#fff'],ps:['circle','#23232c','#ff6a70'],switch:['A','#e6e6ec','#26262c']},
+  x:{xbox:['X','#3a7fd9','#fff'],ps:['square','#23232c','#f28ad2'],switch:['Y','#e6e6ec','#26262c']},
+  y:{xbox:['Y','#e5b82a','#2a2000'],ps:['triangle','#23232c','#46d6aa'],switch:['X','#e6e6ec','#26262c']},
+  view:{xbox:['View','#777','#fff'],ps:['Create','#555a66','#fff'],switch:['−','#e6e6ec','#26262c']},
+  menu:{xbox:['Menu','#777','#fff'],ps:['Options','#555a66','#fff'],switch:['+','#e6e6ec','#26262c']},
+  lb:{xbox:['LB','#555','#fff'],ps:['L1','#555a66','#fff'],switch:['L','#e6e6ec','#26262c']},
+  rb:{xbox:['RB','#555','#fff'],ps:['R1','#555a66','#fff'],switch:['R','#e6e6ec','#26262c']},
+  lt:{xbox:['LT','#555','#fff'],ps:['L2','#555a66','#fff'],switch:['ZL','#e6e6ec','#26262c']},
+  rt:{xbox:['RT','#555','#fff'],ps:['R2','#555a66','#fff'],switch:['ZR','#e6e6ec','#26262c']}};
+const PS_SYM={cross:'✕',circle:'○',square:'□',triangle:'△'};
+const XPOS={A:'a',B:'b',X:'x',Y:'y',View:'view',Menu:'menu'}; // old Xbox letters -> positions
+function padName(pos,who){const e=PB_STYLE[pos][padStyle(who)];return PS_SYM[e[0]]||e[0];} // plain text, for speech bubbles
+function psShapeSVG(sh,col){const st=`fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round"`;
+  return `<svg viewBox="0 0 20 20" width="1.05em" height="1.05em" style="vertical-align:-.17em">${sh==='cross'?`<path d="M5 5L15 15M15 5L5 15" ${st} stroke-linecap="round"/>`:sh==='circle'?`<circle cx="10" cy="10" r="5.6" ${st}/>`:sh==='square'?`<rect x="4.8" y="4.8" width="10.4" height="10.4" ${st}/>`:`<path d="M10 4.2L16 14.8H4Z" ${st}/>`}</svg>`;}
+// THE one place that knows what a button looks like. who = 'p1' | 'p2'.
+//   padLabel(pos,who).html  -> HTML span for menus/panels
+//   padLabel(pos,who).w / .draw(x,y) -> canvas glyph (x = left edge, y = centre), returns width
+function padLabel(pos,who){pos=XPOS[pos]||pos;const st=padStyle(who),e=(PB_STYLE[pos]||PB_STYLE.a)[st],[lab,bg,fg]=e;
+  const face=pos==='a'||pos==='b'||pos==='x'||pos==='y',round=face||(st==='switch'&&(pos==='view'||pos==='menu'));
+  const xboxView=st==='xbox'&&pos==='view';
+  const html=`<span class="pb" data-pb="${pos}" data-who="${who}" style="background:${bg};color:${fg};${round?'':'border-radius:4px;padding:0 5px;'}${st==='ps'&&face?'border:1px solid #555;':''}">${st==='ps'&&face?psShapeSVG(lab,fg):lab}</span>`;
+  ctx.font='bold 10px "Trebuchet MS",sans-serif';const w=round||xboxView?22:Math.max(22,ctx.measureText(lab).width+12);
+  const draw=(x,y)=>{
+    if(round||xboxView){circ(x+11,y,11,'#0008');circ(x+11,y,10,bg);ctx.strokeStyle=st==='switch'?'rgba(0,0,0,.35)':'rgba(255,255,255,.5)';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(x+11,y,10,0,TAU);ctx.stroke();
+      if(st==='ps'&&face){const cx=x+11;ctx.strokeStyle=fg;ctx.lineWidth=2;ctx.lineJoin='round';ctx.lineCap='round';ctx.beginPath();
+        if(lab==='cross'){ctx.moveTo(cx-4.5,y-4.5);ctx.lineTo(cx+4.5,y+4.5);ctx.moveTo(cx+4.5,y-4.5);ctx.lineTo(cx-4.5,y+4.5);}
+        else if(lab==='circle')ctx.arc(cx,y,5,0,TAU);else if(lab==='square')ctx.rect(cx-4.6,y-4.6,9.2,9.2);else{ctx.moveTo(cx,y-5.4);ctx.lineTo(cx+5.6,y+4.2);ctx.lineTo(cx-5.6,y+4.2);ctx.closePath();}ctx.stroke();}
+      else txt(xboxView?'⧉':lab,x+11,y+.5,xboxView?11:lab.length>1?9:12,fg,'center');
+      return 22;}
+    rrf(x,y-9,w,18,5,'#0008');rrf(x,y-10,w,18,5,bg);txt(lab,x+w/2,y-.5,10,fg,'center');return w;};
+  return{html,w,draw};}
+function padHTML(pos,who){return padLabel(pos,who).html;}
+// rewrite every HTML button label on screen (after a pad is plugged in/out or the style setting changes)
+function refreshPadLabels(){UI.querySelectorAll('[data-pb]').forEach(el=>{el.outerHTML=padHTML(el.dataset.pb,el.dataset.who);});
+  const sb=UI.querySelector('.btnstyle');if(sb)sb.textContent=btnStyleText();}
+let lastPadSig='';
+function checkPadStyles(){const sig=(settings.btnStyle||'auto')+'|'+getPads().map(g=>g.index+':'+g.id).join(',')+'|'+settings.p2;if(sig!==lastPadSig){lastPadSig=sig;refreshPadLabels();}}
+addEventListener('gamepadconnected',()=>{lastPadSig='';checkPadStyles();});addEventListener('gamepaddisconnected',()=>{lastPadSig='';checkPadStyles();});
+const BTN_STYLE_NAMES={auto:'Auto',xbox:'Xbox',ps:'PlayStation',switch:'Switch'};
+function btnStyleText(){return '🎮 Buttons: '+BTN_STYLE_NAMES[settings.btnStyle||'auto'];}
+function cycleBtnStyle(){const o=['auto','xbox','ps','switch'];settings.btnStyle=o[(o.indexOf(settings.btnStyle||'auto')+1)%o.length];saveSettings();lastPadSig='';checkPadStyles();}
 function crewSplit(){return mode==='crew'&&settings.p2==='pad'&&p2PadIndex()>=0;}
 function focusables(){return [...UI.querySelectorAll('button:not([disabled]),input')].filter(e=>!(crewSplit()&&e.closest('#crewP2')));}
 // P2's own controller picks a cheese on the crew screen while P1 picks a chef
@@ -1496,13 +1549,13 @@ function drawEntBody(e,t){
 // ---------- button glyphs, prompts, ability slots ----------
 const PADG={A:'#3fae49',B:'#d9443a',X:'#3a7fd9',Y:'#e5b82a',View:'#777'};
 function glyphFor(action,owner){
-  if(owner==='p2'){if(action==='stink')return settings.p2==='pad'?{pad:'B'}:{key:'WHEEL'};if(settings.p2==='pad')return{pad:action==='power'?'Y':'A'};return{key:action==='power'?'R-CLICK':'L-CLICK'};}
-  if(pad.connected)return{pad:{net:'A',use:'A',pan:'X',dash:'B',power:'Y',home:'View'}[action]};
+  if(owner==='p2'){if(action==='stink')return settings.p2==='pad'?{pad:'b',who:'p2'}:{key:'WHEEL'};if(settings.p2==='pad')return{pad:action==='power'?'y':'a',who:'p2'};return{key:action==='power'?'R-CLICK':'L-CLICK'};}
+  if(pad.connected)return{pad:{net:'a',use:'a',pan:'x',dash:'b',power:'y',home:'view'}[action],who:'p1'};
   if(isTouch&&!Object.keys(keys).length)return{key:{net:'USE',use:'USE',pan:'PAN',dash:'DASH',power:'POWER',home:'HOME'}[action]};
   return{key:{net:'SPACE',use:'E',pan:'F',dash:'SHIFT',power:'Q',home:'R'}[action]};
 }
-function glyphW(g){if(g.pad)return 22;ctx.font='bold 10px "Trebuchet MS",sans-serif';return ctx.measureText(g.key).width+12;}
-function drawGlyph(x,y,g){if(g.pad){const c=PADG[g.pad];circ(x+11,y,11,'#0008');circ(x+11,y,10,c);ctx.strokeStyle='rgba(255,255,255,.5)';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(x+11,y,10,0,TAU);ctx.stroke();txt(g.pad==='View'?'⧉':g.pad,x+11,y+.5,g.pad==='View'?11:12,g.pad==='Y'?'#2a2000':'#fff','center');return 22;}
+function glyphW(g){if(g.pad)return padLabel(g.pad,g.who||'p1').w;ctx.font='bold 10px "Trebuchet MS",sans-serif';return ctx.measureText(g.key).width+12;}
+function drawGlyph(x,y,g){if(g.pad)return padLabel(g.pad,g.who||'p1').draw(x,y);if(g.pad){const c=PADG[g.pad];circ(x+11,y,11,'#0008');circ(x+11,y,10,c);ctx.strokeStyle='rgba(255,255,255,.5)';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(x+11,y,10,0,TAU);ctx.stroke();txt(g.pad==='View'?'⧉':g.pad,x+11,y+.5,g.pad==='View'?11:12,g.pad==='Y'?'#2a2000':'#fff','center');return 22;}
   const w=glyphW(g);rrf(x,y-10,w,20,4,'#e8e0f0');rrf(x,y+6,w,4,2,'#9a8fb0');txt(g.key,x+w/2,y-.5,10,'#2a1a3a','center');return w;}
 function drawPrompt(x,y,gs,text,col='#c8f27a'){ctx.font='bold 13px "Trebuchet MS",sans-serif';const tw=ctx.measureText(text).width;const gw=gs.reduce((s,g)=>s+glyphW(g)+4,0);const w=tw+gw+18;const bx=clamp(x-w/2,6,W-w-6);
   rrf(bx,y-14,w,28,14,'rgba(12,6,20,.85)');ctx.strokeStyle=col;ctx.globalAlpha=.6;ctx.lineWidth=1.5;rr(bx,y-14,w,28,14);ctx.stroke();ctx.globalAlpha=1;let cx=bx+8;for(const g of gs)cx+=drawGlyph(cx,y,g)+4;txt(text,cx+2,y+1,13,col,'left');}
@@ -1893,9 +1946,9 @@ function drawKitchenHUD(){
 }
 
 // ================= SCREENS =================
-function showPanel(html,small){UI.innerHTML=`<div class="panel${small?' small':''}">${html}</div>`;UI.style.display='flex';setTouchVisible();}
+function showPanel(html,small){UI.innerHTML=`<div class="panel${small?' small':''}">${html}</div>`;UI.style.display='flex';setTouchVisible();refreshPadLabels();}
 function recipesHTML(){return '<b>Recipe book</b>'+RECIPES.map(r=>`<div><span class="dot" style="background:${r.col}"></span> <b>${r.name}</b> (${r.price}c) = ${r.need.map(k=>ING[k].name).join(' + ')}</div>`).join('');}
-function settingsHTML(){return `<div class="toggles"><label><input type="checkbox" ${settings.mild?'checked':''} onchange="settings.mild=this.checked;saveSettings()"> Mild scares</label><label><input type="checkbox" ${settings.sound?'checked':''} onchange="setSound(this.checked)"> Sound</label><label><input type="checkbox" ${settings.music!==false?'checked':''} onchange="setMusic(this.checked)"> Music</label></div>`;}
+function settingsHTML(){return `<div class="toggles"><label><input type="checkbox" ${settings.mild?'checked':''} onchange="settings.mild=this.checked;saveSettings()"> Mild scares</label><label><input type="checkbox" ${settings.sound?'checked':''} onchange="setSound(this.checked)"> Sound</label><label><input type="checkbox" ${settings.music!==false?'checked':''} onchange="setMusic(this.checked)"> Music</label><button class="btnstyle" onclick="cycleBtnStyle()">${btnStyleText()}</button></div>`;}
 function showJukebox(){
   mode='jukebox';initAudio();
   const rows=Object.entries(TRACKS).map(([k,t],i)=>`<button class="card mini${MUS.cur===k?' sel':''}" onclick="MUS.cur=null;playMusic('${k}');showJukebox()"><b>${MUS.cur===k?'▶ ':''}${i+1}. ${t.name}</b><span>${t.desc}</span></button>`).join('');
@@ -1909,7 +1962,7 @@ function showTitle(){
   <div class="row">${sv?'<button onclick="backupSave()">💾 Back up save</button>':''}<button onclick="pickBackup()">📂 Load backup</button></div>
   ${settingsHTML()}
   <div class="controls"><b>Cellar:</b> <kbd>WASD</kbd> move · <kbd>Space</kbd> net / pick up · <kbd>F</kbd> pan bash · <kbd>Shift</kbd> dash · <kbd>Q</kbd> companion power · <kbd>R</kbd> head home<br>
-  <b>Kitchen:</b> <kbd>E</kbd>/<kbd>Space</kbd> grab from baskets, use stations (hold to chop) · <kbd>Q</kbd> cheesy cuddle · <kbd>R</kbd> close restaurant (press twice)<br><b>Xbox:</b> stick move · <span class="pb a">A</span> net / use · <span class="pb x">X</span> pan bash · <span class="pb b">B</span> dash · <span class="pb y">Y</span> companion power · <span class="pb v">View</span> head home / close restaurant<br><b>2 players:</b> P2 plays the companion with a 2nd controller or the mouse (choose on the crew screen) and can do everything the chef can, plus the companion's own powers.</div>`);
+  <b>Kitchen:</b> <kbd>E</kbd>/<kbd>Space</kbd> grab from baskets, use stations (hold to chop) · <kbd>Q</kbd> cheesy cuddle · <kbd>R</kbd> close restaurant (press twice)<br><b>Controller:</b> stick move · ${padHTML('a','p1')} net / use · ${padHTML('x','p1')} pan bash · ${padHTML('b','p1')} dash · ${padHTML('y','p1')} companion power · ${padHTML('view','p1')} head home / close restaurant<br><b>2 players:</b> P2 plays the companion with a 2nd controller or the mouse (choose on the crew screen) and can do everything the chef can, plus the companion's own powers.</div>`);
 }
 function newGame(){S=newSave();clearSave();initAudio();showIntro(0);}
 function isSaveObj(o){return !!o&&typeof o==='object'&&Number.isFinite(o.day)&&o.day>=1&&Number.isFinite(o.wallet)&&o.inv&&typeof o.inv==='object'&&o.upg&&typeof o.upg==='object'&&o.stats&&typeof o.stats==='object';}
@@ -1939,7 +1992,7 @@ function continueGame(){const sv=loadGame();if(sv&&sv.ch1Done){S=sv;showCh2Soon(
 const INTRO=[
   `<h2>A letter arrives...</h2><div class="letter">My dear chef,<br><br>I've caught the Grey Shivers. Nothing to fuss about — except the only cure is a <b>Moonbloom Elixir</b> from Madame Ophelia's Apothecary, and it costs <b>${GOAL} coins</b>. The Moonbloom wilts in <b>${MAX_DAYS} days</b>.<br><br>The Bistro is yours now. Keep it running. Mind the cellar.<br><br>— Grandma Wren</div>`,
   `<h2>The Haunted Bistro</h2><p>Grandma's restaurant feeds the town's monsters: vampires, mummies, the odd polite werewolf. They pay well — if you serve the right dish, fast.</p><p>The pantry is empty. But the cellar goes down... and down... and <i>down</i>. Strange creatures live there. <b>Tasty</b> creatures.</p><p class="sub">Careful: the ingredients don't always like being caught. Or chopped. Or cooked. Some of them scream.</p>`,
-  `<h2>Your cheesy companion</h2><p>The cellar's guardians are living cheeses — ancient, grumpy, and full of terrible puns. One of them will come with you.</p><p>🧀 In the cellar, press <kbd>Q</kbd> or 🎮 <span class="pb y">Y</span> to use your companion's special power.<br>🧀 In the kitchen, press <kbd>Q</kbd> or 🎮 <span class="pb y">Y</span> for a <b>cuddle</b> that calms your Fright.<br>🧀 If your Fright hits 100% in the cellar, you faint and lose half your catch!</p><p class="sub">Playing with 2 players? Player 2 <i>is</i> the companion: <b>right-click</b> with the mouse, or <span class="pb y">Y</span> on the 2nd controller, uses the power.</p><p class="sub">Watch for red eyes in the dark. That's the Lurker. It steals.</p>`
+  `<h2>Your cheesy companion</h2><p>The cellar's guardians are living cheeses — ancient, grumpy, and full of terrible puns. One of them will come with you.</p><p>🧀 In the cellar, press <kbd>Q</kbd> or 🎮 ${padHTML('y','p1')} to use your companion's special power.<br>🧀 In the kitchen, press <kbd>Q</kbd> or 🎮 ${padHTML('y','p1')} for a <b>cuddle</b> that calms your Fright.<br>🧀 If your Fright hits 100% in the cellar, you faint and lose half your catch!</p><p class="sub">Playing with 2 players? Player 2 <i>is</i> the companion: <b>right-click</b> with the mouse, or ${padHTML('y','p2')} on the 2nd controller, uses the power.</p><p class="sub">Watch for red eyes in the dark. That's the Lurker. It steals.</p>`
 ];
 function showIntro(i){
   scene='title';mode='intro';const last=i===INTRO.length-1;
@@ -1954,8 +2007,8 @@ function showCrew(){
   const comps=Object.entries(COMPANIONS).map(([k,c])=>card(S.comp===k,compCardImg(k),c.name,`${c.cheese}. <i>Power: ${c.abilityName}</i> — ${c.abilityDesc}.`,0,`S.comp='${k}';showCrew()`)).join('')
     ;
   const skins=[['light','Light','#f1c9a5'],['dark','Dark','#7a4a2e']].map(([k,l,c])=>`<button class="swatch${S.skin===k?' sel':''}" onclick="S.skin='${k}';showCrew()"><i style="background:${c}"></i>${l}</button>`).join('');
-  const p2=settings.p2||'off',p2hint=p2==='pad'?(crewSplit()?'Player 2: pick with your controller (stick + <span class="pb a">A</span>)':'Plug in a 2nd controller for Player 2'):p2==='mouse'?'Player 2: click a cheese':"Who's coming into the cellar with you?";
-  showPanel(`<h2>Choose your crew</h2><div class="crew"><div class="crewcol" id="crewP1"><h3>Player 1 · Chef</h3><p class="sub">Who's running the Bistro?</p><div class="cards">${chefs}</div><div class="cards skins"><span class="sub">Skin</span>${skins}</div>${p2Row('showCrew()')}${p2==='off'?'':`<p class="sub cheesejobs" style="margin:8px 0 0;font-size:.85em">🧀 Cheese player, in the cellar: hold ${p2==='pad'?'<span class="pb b">B</span>':'the <b>mouse wheel</b>'} to <b>STINK</b> so monsters chase you, and walk into <b>sparkly mouse-holes</b> for prizes!</p>`}</div>
+  const p2=settings.p2||'off',p2hint=p2==='pad'?(crewSplit()?'Player 2: pick with your controller (stick + '+padHTML('a','p2')+')':'Plug in a 2nd controller for Player 2'):p2==='mouse'?'Player 2: click a cheese':"Who's coming into the cellar with you?";
+  showPanel(`<h2>Choose your crew</h2><div class="crew"><div class="crewcol" id="crewP1"><h3>Player 1 · Chef</h3><p class="sub">Who's running the Bistro?</p><div class="cards">${chefs}</div><div class="cards skins"><span class="sub">Skin</span>${skins}</div>${p2Row('showCrew()')}${p2==='off'?'':`<p class="sub cheesejobs" style="margin:8px 0 0;font-size:.85em">🧀 Cheese player, in the cellar: hold ${p2==='pad'?padHTML('b','p2'):'the <b>mouse wheel</b>'} to <b>STINK</b> so monsters chase you, and walk into <b>sparkly mouse-holes</b> for prizes!</p>`}</div>
    <div class="crewcol" id="crewP2"><h3>${p2==='off'?'Cheese companion':'Player 2 · Cheese'}</h3><p class="sub">${p2hint}</p><div class="cards cheeses">${comps}</div></div></div>
    <div class="row"><button class="go" onclick="startDay()">Light the lantern → Day 1</button></div>`);
 }
@@ -2057,10 +2110,10 @@ let paused=false;
 function toggleFullscreen(){try{const d=document;if(d.fullscreenElement){const p=d.exitFullscreen&&d.exitFullscreen();if(p&&p.catch)p.catch(()=>{});return;}
   const el=d.documentElement,f=el.requestFullscreen||el.webkitRequestFullscreen;if(!f)return;const p=f.call(el);if(p&&p.catch)p.catch(()=>{});}catch(e){}}
 function showPause(){paused=true;showPanel(`<h2>Paused</h2><div class="row"><button class="go" onclick="resumeGame()">Resume</button><button onclick="toggleFullscreen()">⛶ Full screen</button></div>
-  <p class="sub">Press <span class="pb v">Menu</span> or <kbd>Esc</kbd> to keep playing.</p>`,true);}
+  <p class="sub">Press ${padHTML('menu','p1')} or <kbd>Esc</kbd> to keep playing.</p>`,true);}
 function resumeGame(){paused=false;UI.style.display='none';for(const k in keys)keys[k]=false;}
 function update(dt){
-  pollPad(dt);pollP2(dt);pollP2Menu();
+  checkPadStyles();pollPad(dt);pollP2(dt);pollP2Menu();
   if(paused){if(pressed['escape'])resumeGame();return;}
   if((mode==='dungeon'||mode==='kitchen')&&pressed['escape']&&UI.style.display!=='flex'&&!scare){showPause();return;}
   if(scare){scare.t+=dt;if(scare.t>=scare.dur)scare=null;updFx(dt);return;}
